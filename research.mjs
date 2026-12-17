@@ -1,6 +1,8 @@
 const SOURCE = "https://issuers.info/meetings/v1.json";
 const ageLimit = 7 * 864e5;
-const isCik = value => typeof value === "string" && /^\d{7,10}$/.test(value);
+const isCik = value => typeof value === "string" && /^\d{1,10}$/.test(value) && /[1-9]/.test(value);
+const normalizeSearch = value => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const bareCik = value => value.replace(/^0+/, "");
 const date = value => {
   if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)) return NaN;
   const result = Date.parse(value);
@@ -57,12 +59,17 @@ export function publicDirectory(feed, now, approvedIssuers = {}, approvedMedia =
       const approval = Object.hasOwn(approvedIssuers, item.issuerCik) ? approvedIssuers[item.issuerCik] : null;
       if (approval && approval.publication !== "public") continue;
       if (archive && (item.publication !== "public" || approval?.publication !== "public")) continue;
+      const issuerName = archive ? undefined : item.issuerName;
+      const ticker = archive ? undefined : item.ticker;
+      if ((issuerName !== undefined && (typeof issuerName !== "string" || !issuerName
+        || issuerName !== issuerName.trim() || issuerName.length > 140))
+        || (ticker !== undefined && (!issuerName || typeof ticker !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(ticker)))) return out("unverified");
       const starts = date(item.startsAt), end = date(item.endsAt);
       const media = safeLink(archive ? item.replayUrl : item.watchUrl);
       const approvedUrl = media && approvedMedia.includes(media) ? media : null;
       const active = !archive && Number.isFinite(end) && end > now && starts <= now;
       if (!archive && (item.status === "cancelled" || (!active && starts < now))) continue;
-      records.push({key, title:item.title, issuerCik:item.issuerCik, issuerPage, noticeUrl,
+      records.push({key, title:item.title, issuerCik:item.issuerCik, issuerName, ticker, issuerPage, noticeUrl,
         startsAt:item.startsAt, group:archive ? "archive" : active ? "live" : "upcoming",
         mediaUrl:archive || active ? approvedUrl : null});
     }
@@ -78,6 +85,7 @@ const messages = {
 };
 const labels = {live:"Active meetings",upcoming:"Upcoming meetings",archive:"Public meeting archive"};
 const formatDate = value => new Intl.DateTimeFormat("en", {dateStyle:"medium",timeStyle:"short",timeZone:"UTC"}).format(new Date(value)) + " UTC";
+const identityLabel = item => (item.issuerName ? esc(item.issuerName) + (item.ticker ? " (" + esc(item.ticker) + ")" : "") + " · " : "") + "CIK " + item.issuerCik;
 const layout = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Issuers Live</title><style>
 :root{color-scheme:dark;background:#0b1622;color:#eef6ff;font:1rem/1.55 system-ui}*{box-sizing:border-box}
@@ -92,29 +100,38 @@ export async function renderResearch(url, {load = fetchSchedule, now = Date.now,
   let data;
   try { data = publicDirectory(await load(), now(), approvedIssuers, approvedMedia); }
   catch { data = {status:"unavailable", records:[]}; }
-  const detail = /^\/research\/(\d{7,10})\/([a-z0-9_-]{1,120})$/i.exec(url.pathname);
+  const detail = /^\/research\/(\d{1,10})\/([a-z0-9_-]{1,120})$/i.exec(url.pathname);
   if (url.pathname !== "/research" && !detail) return {status:404,body:layout("Not found","<h1>Record not found</h1>")};
   if (detail) {
     const item = data.records.find(record => record.key === detail[1] + "/" + detail[2]);
     if (!item) return {status:data.status === "unavailable" || data.status === "stale" || data.status === "unverified" ? 503 : 404,
       body:layout("Record unavailable",`<h1>Record unavailable</h1><p>${messages[data.status] ?? "This public meeting record was not found."}</p>`)};
-    return {status:200, body:layout(item.title,`<h1>${esc(item.title)}</h1><p>CIK ${item.issuerCik} · <time datetime="${esc(item.startsAt)}">${esc(formatDate(item.startsAt))}</time></p>
+    return {status:200, body:layout(item.title,`<h1>${esc(item.title)}</h1><p>${identityLabel(item)} · <time datetime="${esc(item.startsAt)}">${esc(formatDate(item.startsAt))}</time></p>
 <section aria-labelledby="documents"><h2 id="documents">Meeting materials</h2><ul><li><a href="${esc(item.noticeUrl)}">Official meeting notice</a></li>
 <li><a href="${esc(item.issuerPage)}">Issuer financial disclosures</a></li>${item.mediaUrl ? `<li><a href="${esc(item.mediaUrl)}">${item.group === "archive" ? "Watch approved replay" : "Open approved player"}</a></li>` : ""}</ul></section>`)};
   }
-  const query = url.searchParams.get("cik")?.trim() ?? "";
-  const invalid = query !== "" && !isCik(query);
-  const records = invalid ? [] : data.records.filter(r => !query || r.issuerCik === query);
+  const legacy = !url.searchParams.has("q") && url.searchParams.has("cik");
+  const query = (url.searchParams.get(legacy ? "cik" : "q") ?? "").trim();
+  const normalized = normalizeSearch(query);
+  const numeric = /^\d+$/.test(normalized);
+  const invalid = query.length > 140 || (!!query && (legacy || numeric) && !isCik(normalized));
+  const records = invalid ? [] : data.records.filter(item => {
+    if (!query) return true;
+    if (numeric) return bareCik(item.issuerCik) === bareCik(normalized);
+    return (item.issuerName && normalizeSearch(item.issuerName).includes(normalized))
+      || (item.ticker && normalizeSearch(item.ticker) === normalized);
+  });
   const sections = ["live","upcoming","archive"].map(group => {
     const sorted = records.filter(r => r.group === group).sort((a,b) =>
       (group === "archive" ? date(b.startsAt)-date(a.startsAt) : date(a.startsAt)-date(b.startsAt)) || a.key.localeCompare(b.key));
-    const list = sorted.map(item => `<li><a href="/research/${esc(item.key)}">${esc(item.title)}</a> · CIK ${item.issuerCik}
+    const list = sorted.map(item => `<li><a href="/research/${esc(item.key)}">${esc(item.title)}</a> · ${identityLabel(item)}
 <time datetime="${esc(item.startsAt)}">${esc(formatDate(item.startsAt))}</time></li>`).join("");
     return `<section aria-labelledby="${group}"><h2 id="${group}">${labels[group]}</h2>${list ? "<ul>"+list+"</ul>" : "<p>No public records in this section.</p>"}</section>`;
   }).join("");
-  return {status:200,body:layout("Research directory",`<h1>Public meeting research</h1><p>Find upcoming meetings and approved public replays by SEC Central Index Key (CIK).</p>
-<form method="get" action="/research"><label for="cik">Filter by CIK</label><input id="cik" name="cik" inputmode="numeric" maxlength="10" value="${esc(query.slice(0,10))}"><button type="submit">Search</button> <a href="/research">Clear filter</a></form>
-${invalid ? "<p>Enter a CIK as 7 to 10 digits, including any leading zeros.</p>" : ""}
-${messages[data.status] ? `<p role="status">${messages[data.status]}</p>` : sections}
+  return {status:200,body:layout("Research directory",`<h1>Public meeting research</h1><p>Find upcoming meetings and approved public replays. Search official Issuers.info meeting records by company name, exact ticker, or SEC CIK.</p>
+<form method="get" action="/research"><label for="issuer-query">Company name, ticker, or CIK</label><input id="issuer-query" name="q" type="search" maxlength="140" value="${esc(query.slice(0,140))}"><button type="submit">Search</button> <a href="/research">Clear filter</a></form>
+${messages[data.status] ? `<p role="status">${messages[data.status]}</p>` : invalid
+  ? "<p role=\"status\">Enter a company name, a ticker, or a CIK of 1 to 10 digits.</p>"
+  : query && !records.length ? "<p role=\"status\">No public meetings match this search.</p>" : sections}
 <p><a href="${SOURCE}">Open the official Issuers.info schedule</a></p>`)};
 }
