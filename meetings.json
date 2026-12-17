@@ -1,0 +1,12 @@
+[
+  {
+    "id": "sample-annual-meeting",
+    "title": "Example Company annual meeting",
+    "startsAt": "2030-06-11T16:00:00.000Z",
+    "endsAt": "2030-06-11T17:00:00.000Z",
+    "publication": "demo",
+    "issuerId": "0000000",
+    "liveUrl": null,
+    "replayUrl": null
+  }
+]
