@@ -2,6 +2,7 @@ import {createServer} from "node:http";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {renderResearch} from "./research.mjs";
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -20,7 +21,7 @@ const media = value => {
   return url.href;
 };
 
-export function meetingServer({meetings, approvedIssuers = {}, approvedMedia = [], now = Date.now}) {
+export function meetingServer({meetings, approvedIssuers = {}, approvedMedia = [], now = Date.now, researchLoad}) {
   const allowedMedia = new Set(approvedMedia.map(media));
   const records = new Map();
   if (!Array.isArray(meetings)) throw new Error("Expected a meeting list");
@@ -41,8 +42,18 @@ export function meetingServer({meetings, approvedIssuers = {}, approvedMedia = [
       live: event.publication === "public" && allowedMedia.has(live) ? live : null,
       replay: event.publication === "public" && allowedMedia.has(replay) ? replay : null});
   }
-  return createServer((req, res) => {
+  return createServer(async (req, res) => {
     const pathname = (req.url ?? "").split("?")[0];
+    if (/^\/research(?:\/|$)/.test(pathname) && (req.method === "GET" || req.method === "HEAD")) {
+      const url = new URL("http://localhost" + req.url);
+      const {status, body} = await renderResearch(url, {load:researchLoad, now, approvedIssuers, approvedMedia});
+      res.writeHead(status, {"Content-Type":"text/html; charset=utf-8", "Cache-Control":"no-store",
+        "Referrer-Policy":"no-referrer", "X-Content-Type-Options":"nosniff",
+        "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+        ...(status !== 200 ? {"X-Robots-Tag":"noindex, nofollow"} : {})});
+      res.end(req.method === "HEAD" ? undefined : body);
+      return;
+    }
     const id = pathname === "/" && records.size === 1 ? records.keys().next().value
       : /^\/meetings\/([a-z0-9-]+)$/.exec(pathname)?.[1];
     const event = records.get(id);
