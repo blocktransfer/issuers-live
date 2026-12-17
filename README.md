@@ -13,3 +13,9 @@ Requires Node 22+. Run `node server.mjs` and open http://127.0.0.1:3000. Run `no
 A reviewed Web3 replay integration can pass a public gateway URL as the replay URL once distribution is approved. This interface does not pin, upload, record, or operate a streaming provider. Store or transmit stream keys only with your approved provider, never in these records.
 
 For the host setup, see [OBS Studio Quick Start Guide](https://obsproject.com/kb/quick-start-guide). This page is watch-only, not an attendance, voting, registration, or meeting-compliance system.
+
+## Host rehearsal extension (Chrome or Brave)
+
+Unzip the extension package, open `chrome://extensions` or `brave://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the `extension` folder. Open **Issuers Live · Host rehearsal** from the toolbar. Follow the demo for a local OBS recording. The extension never launches OBS, captures devices, requests credentials, or starts a stream.
+
+The optional **Check Issuers.info** button reads the canonical public schedule only when clicked, without browser host permissions. The endpoint must allow cross-origin reads; if unavailable, open the official record separately. Cached or sample content is not presented as an official notice. This starter does not publish a store listing or install the extension.

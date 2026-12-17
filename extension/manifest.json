@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Issuers Live · Host rehearsal",
+  "version": "0.1.0",
+  "description": "Practice hosting an annual meeting with a guided, private OBS rehearsal.",
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "Issuers Live"
+  }
+}
