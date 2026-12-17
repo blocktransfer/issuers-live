@@ -1,0 +1,11 @@
+:root{font:16px/1.5 system-ui;color:#10253b;background:#edf5fe;color-scheme:light}*{box-sizing:border-box}
+body{margin:0;width:min(390px,100vw);min-width:290px}main{padding:1.1rem}
+header,nav{display:flex;justify-content:space-between;gap:.6rem;align-items:center}
+header p{font-size:.78rem;font-weight:800;letter-spacing:.09em}header span{font-size:.78rem;color:#355574;background:#dbeaff;border-radius:2rem;padding:.2rem .65rem}
+section{background:#fff;border:1px solid #b6cae0;border-radius:.9rem;padding:1.15rem}
+h1{font-size:1.55rem;line-height:1.2;margin:.25rem 0}#step,#notice{font-size:.85rem;color:#355574}
+ul{padding-left:1.2rem}li+li{margin-top:.35rem}a{color:#164c80}nav{margin-top:1.15rem}
+button{font:inherit;border:1px solid #355574;border-radius:.45rem;background:#fff;color:#10253b;padding:.45rem .75rem;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}#next{background:#123f71;color:#fff}button:focus-visible,a:focus-visible,h1:focus-visible{outline:3px solid #145db2;outline-offset:3px}
+.schedule{margin-top:.8rem}.schedule h2{font-size:1.1rem;margin-top:0}.schedule button{width:100%}
+section[aria-labelledby=schedule-title] p:last-child{margin-bottom:0}
